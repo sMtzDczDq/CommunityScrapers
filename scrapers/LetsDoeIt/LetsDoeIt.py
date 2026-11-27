@@ -1,29 +1,48 @@
 import json
+import re
 import sys
-from requests import head
 from typing import Any
-from py_common import log
-from py_common.util import replace_all
+
 from AyloAPI.scrape import (
     gallery_from_url,
-    scraper_args,
+    movie_from_url,
+    performer_from_fragment,
+    performer_from_url,
+    performer_search,
+    scene_from_fragment,
     scene_from_url,
     scene_search,
-    scene_from_fragment,
-    performer_from_url,
-    performer_from_fragment,
-    performer_search,
-    movie_from_url,
+    scraper_args,
 )
+from py_common import log
+from py_common.deps import ensure_requirements
+from py_common.types import ScrapedStudio
+from py_common.util import replace_all
+
+ensure_requirements("requests")
+from requests import head
 
 studio_map = {
     "Lets Doe It": "LetsDoeIt",
 }
 
 
+def rename_studio(studio: ScrapedStudio) -> ScrapedStudio:
+    name = studio["name"]
+    renamed: ScrapedStudio = {**studio, "name": studio_map.get(name, name)}
+    if parent := studio.get("parent"):
+        renamed["parent"] = rename_studio(parent)
+    return renamed
+
+
 def redirect(url: str) -> str:
     if not url or "doegirls.com" not in url:
         return url
+    # DoeGirls' Aylo scene IDs are LetsDoeIt's, but doegirls.com no longer serves them
+    if "/scene/" in url:
+        return re.sub(
+            r"^https?://(www\.)?doegirls\.com", "https://www.letsdoeit.com", url
+        )
     res = head(url, allow_redirects=True)
     if redirect := res.url:
         if redirect.rstrip("/").endswith("404"):
@@ -33,10 +52,7 @@ def redirect(url: str) -> str:
 
 
 def letsdoeit(obj: Any, _) -> Any:
-    # Rename certain studios according to the map
-    fixed = replace_all(obj, "name", replacement=lambda x: studio_map.get(x, x))
-
-    return fixed
+    return replace_all(obj, "studio", replacement=rename_studio)
 
 
 if __name__ == "__main__":
@@ -63,7 +79,9 @@ if __name__ == "__main__":
             url = redirect(url)
             result = performer_from_url(url, postprocess=letsdoeit)
         case "performer-by-fragment", args:
-            result = performer_from_fragment(args)
+            result = performer_from_fragment(
+                args, search_domains=domains, postprocess=letsdoeit
+            )
         case "performer-by-name", {"name": name} if name:
             result = performer_search(
                 name, search_domains=domains, postprocess=letsdoeit

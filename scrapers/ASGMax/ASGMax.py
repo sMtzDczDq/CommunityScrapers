@@ -4,6 +4,7 @@ from typing import Any
 
 from Altwolia.scrape import (
     movie_from_url,
+    own_site_url,
     performer_from_fragment,
     performer_from_url,
     performer_search,
@@ -12,10 +13,20 @@ from Altwolia.scrape import (
     scene_search,
 )
 from py_common import log
-from py_common.types import ScrapedStudio
+from py_common.types import ScrapedScene, ScrapedStudio
 from py_common.util import dig, replace_all, scraper_args
 
-OWN_BRAND = "ASGmax"
+SITE = "asgmax"
+
+# Retired sites whose releases still render under asgmax.com; the index is shared
+# with the rest of the network, whose retired sites don't
+RETIRED_SITES = {"asgmaxpartners"}
+
+OWN_BRANDS = {"ASGmax", "ASGmax Films"}
+OWN_PARENT = "Alpha Studio Group"
+
+# A distribution label for licensed partner channels, not a real network
+PARTNERS = "ASGmax Partners"
 
 NOT_A_STUDIO = {"On The Set", "Bonus Content"}
 
@@ -26,18 +37,15 @@ def determine_studio(api_object: dict[str, Any]) -> ScrapedStudio | None:
     scene was licensed from while mainChannel is the sub-brand it belongs to
     """
     network = (api_object.get("studio_name") or "").strip()
-    channel = (dig(api_object, "mainChannel", "name") or "").strip() or (
-        "ASGmax Originals" if network == OWN_BRAND else None
-    )
-    if (
-        not channel
-        or channel in NOT_A_STUDIO
-        or (
-            dig(api_object, "mainChannel", "type") == "network" and network != OWN_BRAND
-        )
-    ):
+    channel = (dig(api_object, "mainChannel", "name") or "").strip()
+    if channel in NOT_A_STUDIO:
+        channel = ""
+    if network in OWN_BRANDS:
+        name = channel or ("ASGmax Originals" if network == "ASGmax" else network)
+        return {"name": name, "parent": {"name": OWN_PARENT}}
+    if not channel or dig(api_object, "mainChannel", "type") == "network":
         return {"name": network} if network else None
-    if not network or network == channel:
+    if not network or network in (channel, PARTNERS):
         return {"name": channel}
     return {"name": channel, "parent": {"name": network}}
 
@@ -48,18 +56,29 @@ def asgmax(obj: Any, api_object: dict[str, Any]) -> Any:
     return obj
 
 
+def asgmax_scene(scene: ScrapedScene, api_scene: dict[str, Any]) -> ScrapedScene:
+    scene = asgmax(scene, api_scene)
+    if (
+        not scene.get("urls")
+        and api_scene.get("sitename") in RETIRED_SITES
+        and (url := own_site_url(api_scene, SITE))
+    ):
+        scene["urls"] = [url]
+    return scene
+
+
 if __name__ == "__main__":
     op, args = scraper_args()
 
-    site = "asgmax"
+    site = SITE
     log.debug(f"args: {args}")
     match op, args:
         case "scene-by-url", {"url": url} if url:
-            result = scene_from_url(url, site, postprocess=asgmax)
+            result = scene_from_url(url, site, postprocess=asgmax_scene)
         case "scene-by-name", {"name": name} if name:
-            result = scene_search(name, site, postprocess=asgmax)
+            result = scene_search(name, site, postprocess=asgmax_scene)
         case "scene-by-fragment" | "scene-by-query-fragment", args:
-            result = scene_from_fragment(args, site, postprocess=asgmax)
+            result = scene_from_fragment(args, site, postprocess=asgmax_scene)
         case "performer-by-url", {"url": url}:
             result = performer_from_url(url, site)
         case "performer-by-fragment", args:

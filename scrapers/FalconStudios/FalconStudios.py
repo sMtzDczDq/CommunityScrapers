@@ -1,8 +1,10 @@
 import json
 import sys
+from typing import Any
 
 from Altwolia.scrape import (
     movie_from_url,
+    own_site_url,
     performer_from_fragment,
     performer_from_url,
     performer_search,
@@ -12,15 +14,43 @@ from Altwolia.scrape import (
 )
 from Altwolia.utils import append_scene_number
 from py_common import log
-from py_common.util import scraper_args
+from py_common.util import replace_all, scraper_args
+
+SITE = "falconstudios"
+
+# Retired sites whose releases still render under falconstudios.com
+RETIRED_SITES = {"falconstudiospartners"}
+
+studio_map = {
+    "Hot House": "Hot House Entertainment",
+    "Naked Sword Originals": "NakedSword",
+}
 
 
-falconstudios = append_scene_number
+def rename_studios(obj: Any) -> Any:
+    return replace_all(
+        obj, "studio", lambda s: {**s, "name": studio_map.get(s["name"], s["name"])}
+    )
+
+
+def falconstudios(scene: Any, api_scene: dict[str, Any]) -> Any:
+    scene = rename_studios(append_scene_number(scene, api_scene))
+    if (
+        not scene.get("urls")
+        and api_scene.get("sitename") in RETIRED_SITES
+        and (url := own_site_url(api_scene, SITE))
+    ):
+        scene["urls"] = [url]
+    return scene
+
+
+def falconstudios_group(group: Any, _) -> Any:
+    return rename_studios(group)
 
 
 if __name__ == "__main__":
     op, args = scraper_args()
-    site = "falconstudios"
+    site = SITE
     log.debug(f"args: {args}")
 
     match op, args:
@@ -37,7 +67,7 @@ if __name__ == "__main__":
         case "performer-by-name", {"name": name} if name:
             result = performer_search(name, site)
         case "movie-by-url", {"url": url} if url:
-            result = movie_from_url(url, site)
+            result = movie_from_url(url, site, postprocess=falconstudios_group)
         case _:
             log.error(f"Operation: {op}, arguments: {json.dumps(args)}")
             sys.exit(1)

@@ -1,8 +1,9 @@
 name: Babepedia
+# requires: py_common
 performerByURL:
   - action: script
     url:
-     - www.babepedia.com/babe/
+      - www.babepedia.com/babe/
     script:
       - python
       - Babepedia.py
@@ -13,5 +14,3 @@ performerByName:
     - python
     - Babepedia.py
     - performer-by-name
-
-# Last Updated March 9, 2026

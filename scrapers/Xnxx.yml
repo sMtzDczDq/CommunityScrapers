@@ -49,13 +49,7 @@ xPathScrapers:
 
   sceneScraper:
     scene:
-      Title:
-        selector: //div[@class="video-title"]/strong
-        postProcess:
-          - javascript: |
-              if(value?.length){
-                return value.toLowerCase().replace(/\b\w/g, char => char.toUpperCase());
-              }
+      Title: //div[@class="video-title"]/strong
       Date:
         selector: //script[@type="application/ld+json"]
         postProcess:
@@ -67,18 +61,14 @@ xPathScrapers:
       Tags:
         Name: //div[@class="metadata-row video-tags"]/a[contains(@class, "is-keyword")]
       Performers:
-        Name:
-          selector: //div[@class="metadata-row video-tags"]/a[contains(@class, "is-pornstar")]
-          postProcess:
-            - javascript: |
-                return value.replace(/\b\w/g, function (c) { return c.toUpperCase() })
+        Name: //div[@class="metadata-row video-tags"]/a[contains(@class, "is-pornstar")]
       Studio:
         Name: //span[@class="metadata"]/a[@class="gold-plate" or @class="free-plate"]
       # premium pages have no description and no JSON-LD upload date
       Details: //p[@class="metadata-row video-description"]
       Image:
-        selector: //script[contains(text(), "setThumbUrl169")]/text()|//div[@id="html5video"][span[@class="premium-log-overlay"]]/div[@class="embed-responsive-item"]/@style
+        selector: //script[contains(text(), "setThumbUrl169")]|//div[@id="html5video"][span[@class="premium-log-overlay"]]/div[@class="embed-responsive-item"]/@style
         postProcess:
           - replace:
-              - regex: ^.+(?:setThumbUrl169|url)\('(.+?\.jpg).+$
+              - regex: ^.+(?:setThumbUrl169|url)\('([^']+)'.+$
                 with: $1
